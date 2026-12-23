@@ -15,11 +15,17 @@ import (
 // The update check and the install, which tests swap: they need a build
 // with updates, and the network.
 var (
-	checkUpdate = func(ctx context.Context) (*mygo.Update, error) { return mygo.Updater.Check(ctx) }
+	checkUpdate = func(ctx context.Context) (*mygo.Update, error) {
+		useUpdateFeed()
+		return mygo.Updater.Check(ctx)
+	}
 	// checkAnyUpdate also finds the version of the channel that is older
 	// than the one running.
-	checkAnyUpdate = func(ctx context.Context) (*mygo.Update, error) { return mygo.Updater.CheckAny(ctx) }
-	installUpdate  = func(up *mygo.Update, progress func(got, total int64)) error {
+	checkAnyUpdate = func(ctx context.Context) (*mygo.Update, error) {
+		useUpdateFeed()
+		return mygo.Updater.CheckAny(ctx)
+	}
+	installUpdate = func(up *mygo.Update, progress func(got, total int64)) error {
 		return up.Install(context.Background(), progress)
 	}
 	relaunchApp = mygo.App.Relaunch
