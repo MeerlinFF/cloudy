@@ -770,7 +770,8 @@ func (a *app) content(c *ui.Context, foreground float32) {
 	a.headGone = 1 << 20
 	// Keyed by its route, the page before leaves as this one comes.
 	w, _ := c.Size()
-	page := ui.Box(c.Key(a.route)).Absolute().Top(0).Left(0).Right(a.pageRoomNow(w - a.sideWidth(w))).Bottom(0).Opacity(foreground)
+	room := a.pageRoomNow(w - a.sideWidth(w))
+	page := ui.Box(c.Key(a.route)).Absolute().Top(0).Left(0).Right(room).Bottom(0).Opacity(foreground)
 	a.pageMotion(page)
 	if foreground == 0 {
 		// Global glass has already faded this page out. Keep its keyed
@@ -780,7 +781,7 @@ func (a *app) content(c *ui.Context, foreground float32) {
 		return
 	}
 	if url := a.pageArt(); url != "" && !a.settings.mainGlass() {
-		a.pageAura(page, url)
+		a.pageAura(page, url, room)
 	}
 	page.Children(func() {
 		if msg := a.missingPage(a.route); msg != "" {

@@ -526,8 +526,10 @@ func randomPlayable(tracks []music.Track) int {
 
 // pageAura fills the top of a page with a cover, blurred, fading
 // into the page: it stays as the header scrolls away, fainter, for the songs
-// to read over. It is drawn on the page, under all of it.
-func (a *app) pageAura(page ui.Element, url string) {
+// to read over. It is drawn on the page, under all of it, and goes on behind
+// the drawer of comments, past the room the page makes for it on its right
+// (#736).
+func (a *app) pageAura(page ui.Element, url string, room float32) {
 	bmp := backdrop(a.art.get(sizedImage(url, 600), true))
 	in := artIn(page, bmp)
 	if in <= 0 {
@@ -540,7 +542,7 @@ func (a *app) pageAura(page ui.Element, url string) {
 	}
 	page.Draw(func(p *ui.Painter, r ui.Rect) {
 		gone := clamp01(a.headGone / 420)
-		area := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: min(r.H, 620)}
+		area := ui.Rect{X: r.X, Y: r.Y, W: r.W + room, H: min(r.H, 620)}
 		p.ImageRegion(bmp, ui.Rect{}, area, ui.ImageOptions{Tint: white.Alpha(strength * in * (1 - 0.6*gone))})
 		p.FillGradient(area, ui.LinearGradient{Angle: 180, Oklab: true, From: bg.Alpha(0.08), To: bg}, 0)
 	})

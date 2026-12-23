@@ -3,6 +3,9 @@ package app
 import (
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -13,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/nya-owo/cloudy/internal/music"
+	"github.com/nya-owo/cloudy/internal/picture"
 )
 
 // socialAlbum shows the page of an album many saved, in a window w wide.
@@ -207,6 +211,39 @@ func TestPageEndsBeforeTheDrawer(t *testing.T) {
 		if end, drawer := w-pageRoom(w, 1), w-16-pageDrawerWidth(w); end > drawer-4 {
 			t.Errorf("a page %v wide ends at %v, the drawer begins at %v", w, end, drawer)
 		}
+	}
+}
+
+// The cover's colors behind the top of a page go on behind the drawer of
+// comments: they ended where the page makes room for it, and the plain page
+// showed around the drawer (#736).
+func TestPageAuraGoesBehindTheDrawer(t *testing.T) {
+	a, _ := socialAlbum(1707)
+	a.motion = motionOff
+	a.settings.GlobalGlass, a.settings.MainGlass, a.settings.SidebarGlass = false, false, false // 纯色
+	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{30, 60, 220, 255}), image.Point{}, draw.Src)
+	url := "https://example.invalid/aura.jpg"
+	bmp := ui.NewBitmap(img)
+	a.art.add(picture.Sized(url, 600)+"#backdrop", &artwork{bmp: bmp, backdrop: bmp, tint: ui.RGB(30, 60, 220), used: time.Now(), size: 1})
+	a.albums[neteaseRef(7)].album.Album.ImageURL = url
+	a.more.social = pageSocial{at: a.route, gen: a.accountGen, cs: commentState{thread: "R_AL_3_7", loaded: true}}
+	tt := ui.NewTester(a.view, 1707, 800)
+	look := func(out bool) color.RGBA {
+		a.more.social.out = out
+		tt.Frame()
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		// Between the drawer and the window's edge.
+		m := tt.Image()
+		return m.RGBAAt(m.Bounds().Dx()*1699/1707, m.Bounds().Dy()*150/800)
+	}
+	in, out := look(false), look(true)
+	if in.B < in.R+40 {
+		t.Fatalf("no cover's color at the page's edge: %v", in)
+	}
+	if out != in {
+		t.Errorf("beside the drawer the page is %v, without the drawer %v", out, in)
 	}
 }
 
