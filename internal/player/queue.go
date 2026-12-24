@@ -14,6 +14,9 @@ import (
 // already queued move there, the others join the queue. With nothing
 // playing, the first of them starts. It returns how many it placed.
 func (p *Player) PlayNext(tracks []netease.Track) int {
+	if p.roomBlocked() {
+		return 0
+	}
 	placed := p.placeNext(tracks)
 	if placed > 0 {
 		if p.track == nil {
@@ -77,6 +80,9 @@ func (p *Player) PlayNowAt(t netease.Track, from time.Duration) {
 }
 
 func (p *Player) playNow(t netease.Track, from time.Duration) {
+	if p.roomBlocked() {
+		return
+	}
 	p.choose()
 	p.endRadio()
 	if len(p.order) == 0 {
@@ -108,6 +114,9 @@ func (p *Player) playNow(t netease.Track, from time.Duration) {
 // RemoveAt takes the track at pos of the play order out of the queue. The
 // track playing stays: there is nothing to play in its place.
 func (p *Player) RemoveAt(pos int) bool {
+	if p.roomBlocked() {
+		return false
+	}
 	if pos < 0 || pos >= len(p.order) || pos == p.at {
 		return false
 	}
@@ -131,6 +140,9 @@ func (p *Player) RemoveAt(pos int) bool {
 // before the track at to, or to the end for len(order), as a list dragged
 // says: the track playing goes on playing where it lands.
 func (p *Player) Reorder(rows []int, to int) {
+	if p.roomBlocked() {
+		return
+	}
 	if len(rows) == 0 {
 		return
 	}
@@ -170,6 +182,9 @@ func (p *Player) Reorder(rows []int, to int) {
 // ClearUpcoming leaves only the track playing in the queue, and ends a
 // radio, which would only fill it again.
 func (p *Player) ClearUpcoming() {
+	if p.roomBlocked() {
+		return
+	}
 	if p.radio != "" || p.feed != nil {
 		p.endRadio()
 	}
@@ -186,6 +201,13 @@ func (p *Player) ClearUpcoming() {
 // Clear empties the queue, the track playing too: the music stops, and
 // nothing is left to play until something is chosen again. A radio ends.
 func (p *Player) Clear() {
+	if p.roomBlocked() {
+		return
+	}
+	p.clear()
+}
+
+func (p *Player) clear() {
 	if p.Leaving != nil && p.track != nil {
 		p.Leaving()
 	}

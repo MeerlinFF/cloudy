@@ -119,6 +119,9 @@ func (a *app) songActionsNext(tr *netease.Track, pid int64, withNext bool) [][]m
 // second press takes that back. In a room, where both hear the same, it
 // does not play again for one of them.
 func (a *app) nextActions(song netease.Track) []menuAction {
+	if a.multi.room != nil {
+		return nil
+	}
 	cur := a.pl.Current()
 	if cur == nil || cur.ID != song.ID || cur.LocalPath != song.LocalPath || cur.ProgramID != song.ProgramID {
 		return []menuAction{{label: "下一首播放", icon: iconNext, do: func() { a.playNext([]netease.Track{song}) }}}
@@ -133,6 +136,9 @@ func (a *app) nextActions(song netease.Track) []menuAction {
 // togetherAction is 一起听 in the menu of song: it opens the panel, to
 // listen to song with a friend, or, in a room, to see it.
 func (a *app) togetherAction(song netease.Track) menuAction {
+	if r := a.multi.room; r != nil {
+		return menuAction{label: "多人一起听", icon: iconHeadset, note: r.online(), do: a.openMulti}
+	}
 	act := menuAction{label: "一起听…", icon: iconTogether, do: func() { a.openTogether(&song) }}
 	if t := &a.together; t.in {
 		act.label, act.note = "一起听", "等对方加入"

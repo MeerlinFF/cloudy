@@ -32,6 +32,9 @@ type playbackSession struct {
 // saveSession keeps where playback is, if it moved on since last kept,
 // and drops the kept file once the queue is emptied.
 func (a *app) saveSession() {
+	if a.multi.room != nil {
+		return
+	}
 	a.followResume()
 	a.saveResume()
 	s, ok := a.pl.Session()
@@ -71,6 +74,9 @@ const sessionEvery = 30 * time.Second
 // keepSession saves the session a while after playback changed, and every
 // while again as it plays. Paused, nothing is due, and the app sleeps.
 func (a *app) keepSession() {
+	if a.multi.room != nil {
+		return
+	}
 	if len(a.pl.Queue()) == 0 {
 		a.saveSession()
 		return

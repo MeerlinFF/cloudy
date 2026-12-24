@@ -18,6 +18,11 @@ func (a *app) togetherDialog(c *ui.Context) {
 	a.dialog(c, "together", 0.2, &t.open, func(panel ui.Element) {
 		a.dialogPane(panel, 26, false)
 		ink := a.inkOn(false)
+		if a.multi.panel || a.multi.room != nil {
+			panel.Width(396).TextColor(ink.text)
+			a.multiPanel(c.Key("multi"), ink)
+			return
+		}
 		panel.Width(340).TextColor(ink.text)
 		switch {
 		case !t.in:
@@ -47,6 +52,10 @@ func (a *app) togetherStartView(c *ui.Context, ink paneInk) {
 	}
 	dialogHeader(c, ink, "一起听", sub, func() { t.open = false })
 	ui.Column(c.Key("start")).Padding(0, 14, 16, 14).Gap(2).Children(func() {
+		if row := a.menuRow(c, menuAction{label: "多人一起听…", icon: iconHeadset, note: "加入或恢复"}, false, true, ink); row.Clicked() && t.busy == "" {
+			a.openMulti()
+		}
+		menuLine(c.Key("multi-line"), ink)
 		if t.clip != "" {
 			card := ui.Row(c.Key("clip")).Padding(10, 10, 10, 12).Gap(10).Radius(14).AlignItems(ui.Center).
 				Background(a.pal.accent.Alpha(0.1)).Margin(0, 0, 6, 0)

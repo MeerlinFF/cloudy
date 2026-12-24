@@ -31,6 +31,8 @@ const (
 // Player plays a queue of tracks. Its methods run on the main thread;
 // loading happens on goroutines, whose results post brings back there.
 type Player struct {
+	// Room is non-nil only while following the server's multi-user queue.
+	Room *RoomControl
 	post func(func())
 	// Quality returns the stream level to load, as the settings say.
 	Quality func() string
@@ -189,6 +191,9 @@ func New(post func(func())) *Player {
 	// Linux, 100 ms on Windows, whose mixing thread MMCSS schedules first,
 	// so that volume, pause and seek are heard sooner (#38).
 	audio.SetLatency(audio.LatencyPlayback)
+	if !publishMedia {
+		return p
+	}
 	// The media keys, and the controls of Control Center.
 	mygo.NowPlaying.OnCommand(func(cmd mygo.MediaCommand, pos time.Duration) {
 		switch cmd {
@@ -221,6 +226,9 @@ func (p *Player) Cover() []byte {
 func (p *Player) sync() {
 	if p.Changed != nil {
 		defer p.Changed()
+	}
+	if !publishMedia {
+		return
 	}
 	if p.track == nil {
 		mygo.NowPlaying.Clear()
@@ -276,6 +284,9 @@ func (p *Player) keepTimeline() {
 // announce shows the system the track, and its cover once loaded.
 func (p *Player) announce(t *netease.Track, artwork []byte) {
 	p.cover, p.coverOf = artwork, t.ID
+	if !publishMedia {
+		return
+	}
 	state := mygo.PlaybackPaused
 	if p.playing {
 		state = mygo.PlaybackPlaying
@@ -340,6 +351,9 @@ func (p *Player) PlayQueue(tracks []netease.Track, start int) {
 // PlayQueueAt is PlayQueue, the song at start played from a point in it:
 // where it was left.
 func (p *Player) PlayQueueAt(tracks []netease.Track, start int, from time.Duration) {
+	if p.roomBlocked() {
+		return
+	}
 	if len(tracks) > 0 {
 		p.choose()
 	}
@@ -376,6 +390,9 @@ func (p *Player) playQueue(tracks []netease.Track, start int, from time.Duration
 // plays, and starts the first when nothing does. It returns how many were
 // added, those already in the queue left out.
 func (p *Player) AddToQueue(tracks []netease.Track) int {
+	if p.roomBlocked() {
+		return 0
+	}
 	before := len(p.queue)
 	p.appendTracks(tracks)
 	added := len(p.queue) - before
@@ -393,6 +410,9 @@ func (p *Player) AddToQueue(tracks []netease.Track) int {
 // gives as the queue nears its end, until something else is played. The
 // radio's name says which it is. feed calls got on the main thread.
 func (p *Player) PlayRadio(name string, tracks []netease.Track, feed func(got func([]netease.Track))) {
+	if p.roomBlocked() {
+		return
+	}
 	if len(tracks) == 0 {
 		return
 	}
@@ -407,6 +427,9 @@ func (p *Player) PlayRadio(name string, tracks []netease.Track, feed func(got fu
 // goes on with tracks, then with those feed gives: without starting it
 // over.
 func (p *Player) RadioFrom(name string, tracks []netease.Track, feed func(got func([]netease.Track))) {
+	if p.roomBlocked() {
+		return
+	}
 	if p.track == nil {
 		return
 	}
@@ -418,6 +441,9 @@ func (p *Player) RadioFrom(name string, tracks []netease.Track, feed func(got fu
 // AttachRadio makes the queue the radio name's, which feed goes on with,
 // as after restoring a session that played it.
 func (p *Player) AttachRadio(name string, feed func(got func([]netease.Track))) {
+	if p.roomBlocked() {
+		return
+	}
 	p.choose()
 	p.endRadio()
 	p.radio, p.feed = name, feed
@@ -524,6 +550,9 @@ func (p *Player) shuffleOrder(first int) {
 }
 
 func (p *Player) ToggleShuffle() {
+	if p.roomBlocked() {
+		return
+	}
 	p.shuffle = !p.shuffle
 	if len(p.order) == 0 {
 		return
@@ -540,7 +569,11 @@ func (p *Player) ToggleShuffle() {
 	}
 }
 
-func (p *Player) CycleRepeat() { p.repeat = (p.repeat + 1) % 3 }
+func (p *Player) CycleRepeat() {
+	if !p.roomBlocked() {
+		p.repeat = (p.repeat + 1) % 3
+	}
+}
 
 // Current returns the track playing or loading, or nil.
 func (p *Player) Current() *netease.Track { return p.track }
@@ -671,6 +704,9 @@ func (p *Player) NextIndex() int {
 }
 
 func (p *Player) Next() {
+	if p.roomBlocked() {
+		return
+	}
 	if len(p.order) == 0 {
 		return
 	}
@@ -687,6 +723,9 @@ func (p *Player) Next() {
 // once a few seconds in, going back to its start only kept the listener
 // pressing twice.
 func (p *Player) Prev() {
+	if p.roomBlocked() {
+		return
+	}
 	if len(p.order) == 0 {
 		return
 	}
@@ -699,6 +738,9 @@ func (p *Player) Prev() {
 
 // Jump plays the queue's track i.
 func (p *Player) Jump(i int) {
+	if p.roomBlocked() {
+		return
+	}
 	for k, v := range p.order {
 		if v == i {
 			p.choose()
@@ -714,6 +756,14 @@ var yieldOutput = audio.Yield
 
 // TogglePlay pauses, fading out, or plays, fading in.
 func (p *Player) TogglePlay() {
+	if p.Room != nil {
+		p.Room.Toggle()
+		return
+	}
+	p.togglePlay()
+}
+
+func (p *Player) togglePlay() {
 	if p.out == nil {
 		switch {
 		case p.loading:
@@ -774,6 +824,13 @@ const seekGap = 30 * time.Millisecond
 // which the audio player fades over a few milliseconds, rather than
 // cutting from one sound to the other with a click.
 func (p *Player) Seek(t time.Duration) {
+	if p.roomBlocked() {
+		return
+	}
+	p.seek(t)
+}
+
+func (p *Player) seek(t time.Duration) {
 	if p.out == nil {
 		p.pending = t
 		return
@@ -1271,6 +1328,10 @@ func (p *Player) opened(gen int, t netease.Track, info *netease.Stream, s stream
 	if cw != nil && cw.stems != nil {
 		p.layer.use(cw.stems)
 	}
+	if p.Room != nil && p.playing {
+		// Align *after* opening a remote track, including the time it buffered.
+		p.pending = p.Room.Position(t.ID)
+	}
 	level := 1.0
 	if (p.pending > 0 || crossIn > 0) && cw == nil {
 		level = 0
@@ -1447,6 +1508,9 @@ func (p *Player) Session() (Session, bool) {
 // Restore picks up a session where it was left, paused, and loads its
 // track to play at once when asked. An invalid session leaves the player alone.
 func (p *Player) Restore(s Session) bool {
+	if p.roomBlocked() {
+		return false
+	}
 	n := len(s.Queue)
 	if n == 0 || len(s.Order) != n || s.At < 0 || s.At >= n {
 		return false

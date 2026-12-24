@@ -67,6 +67,7 @@ func (a *app) loginEnds() <-chan struct{} {
 
 // signedIn shows what is personal to prof, or to nobody.
 func (a *app) signedIn(prof *netease.Profile) {
+	a.finishMulti("")
 	a.nextLogin()
 	a.privKnown = nil
 	a.resetPrivateMessages()
@@ -203,7 +204,12 @@ func (a *app) closeLoginSoon(gen int) {
 func (a *app) signOut() {
 	a.login.gen++
 	// First, so that what signedIn(nil) loads is nobody's.
-	netease.Logout()
+	if multiBuild {
+		// Never revoke another Cloudy session at the service.
+		netease.ClearSession()
+	} else {
+		netease.Logout()
+	}
 	a.signedIn(nil)
 }
 

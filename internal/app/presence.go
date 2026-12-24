@@ -16,7 +16,7 @@ const discordAppID = "1576680857245192485"
 
 // startPresence tells the Discord app, as it runs, what plays from now on.
 func (a *app) startPresence() {
-	if discordAppID != "" && !isolatedProfile {
+	if discordAppID != "" && !isolatedProfile && !multiBuild {
 		a.presence = discord.New(discordAppID)
 	}
 }

@@ -39,6 +39,9 @@ func (p *Player) Mode() PlayMode {
 
 // SetMode plays on in mode m from the track playing.
 func (p *Player) SetMode(m PlayMode) {
+	if p.roomBlocked() {
+		return
+	}
 	shuffle := m == ModeShuffle
 	if p.shuffle != shuffle {
 		p.ToggleShuffle()
@@ -56,6 +59,9 @@ func (p *Player) SetMode(m PlayMode) {
 // CycleMode goes on to the next mode: in order, round and round, the one
 // song, shuffled, and back.
 func (p *Player) CycleMode() PlayMode {
+	if p.roomBlocked() {
+		return p.Mode()
+	}
 	m := (p.Mode() + 1) % 4
 	p.SetMode(m)
 	return m

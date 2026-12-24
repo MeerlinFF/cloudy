@@ -10,6 +10,9 @@ func (p *Player) Again() bool { return p.track != nil && p.again == p.gen+1 }
 // SetAgain asks for the song playing to play once more as it ends, or no
 // longer. Its end, already fading into the next song, comes back up.
 func (p *Player) SetAgain(on bool) {
+	if p.roomBlocked() {
+		return
+	}
 	if p.track == nil || p.Again() == on {
 		return
 	}

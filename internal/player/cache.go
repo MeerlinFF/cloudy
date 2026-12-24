@@ -375,7 +375,7 @@ func dropParts(dir string, idle time.Duration) {
 
 // streamSpools is the name of the temporary files of songs the cache does
 // not keep, in the system's temporary folder.
-const streamSpools = "cloudy-stream-*.part"
+var streamSpools = "cloudy-stream-*.part"
 
 // DropStreamSpools removes the temporary files of songs streamed without
 // being kept that an app which crashed, or was killed, left behind: those

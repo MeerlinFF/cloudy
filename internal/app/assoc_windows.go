@@ -27,14 +27,14 @@ func appProgID() string {
 }
 
 // canRegisterOpenWith reports whether Cloudy can list itself to open songs.
-const canRegisterOpenWith = true
+const canRegisterOpenWith = false
 
 // registerOpenWith lists Cloudy, as it runs from where it is, among the apps
 // that open MP3 and FLAC files, for the listener: what the installer does,
 // for a copy unpacked by hand. Choosing it as the default stays the
 // listener's, in the system's settings.
 func registerOpenWith() error {
-	if isolatedProfile {
+	if isolatedProfile || multiBuild {
 		return errors.New("测试配置不注册文件关联")
 	}
 	exe, err := os.Executable()
@@ -72,7 +72,7 @@ func registerOpenWith() error {
 // MP3 or FLAC files: listed by itself, by its installer, or by Windows as
 // one chosen with 「选择其他应用」.
 func openWithRegistered() bool {
-	if isolatedProfile {
+	if isolatedProfile || multiBuild {
 		return false
 	}
 	exists := func(path string) bool {
@@ -108,7 +108,7 @@ func openWithRegistered() bool {
 // extension's list, and Windows' note of the app. Being the default stays
 // the system's to change: Windows lets no app change that.
 func unregisterOpenWith() error {
-	if isolatedProfile {
+	if isolatedProfile || multiBuild {
 		return errors.New("测试配置不注册文件关联")
 	}
 	var first error

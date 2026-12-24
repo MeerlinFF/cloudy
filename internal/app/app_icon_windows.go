@@ -119,7 +119,7 @@ func shortcutIconDir() string {
 // setShortcutIcon has the shortcuts to Cloudy show icon, a PNG, or the
 // icon Cloudy was built with for nil.
 func setShortcutIcon(icon []byte) error {
-	if isolatedProfile {
+	if isolatedProfile || multiBuild {
 		return nil
 	}
 	exe, err := os.Executable()

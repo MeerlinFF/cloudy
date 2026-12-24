@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"hash/fnv"
-	"net/http"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -116,6 +114,10 @@ func (a *app) togetherSignedIn(prof *netease.Profile) {
 		return
 	}
 	t.s = newTogetherSession(prof.UserID)
+	// Do not take over a two-person room active in the regular app.
+	if multiBuild {
+		return
+	}
 	gen, s := t.gen, t.s
 	go func() {
 		room, ok, _ := s.Restore()
@@ -255,7 +257,7 @@ func togetherLeader(r together.Room, me int64) bool {
 // and copies its link to send. invite, if not 0, is asked in at once.
 func (a *app) togetherCreate(tr *netease.Track, invite int64) {
 	t := &a.together
-	if t.s == nil || t.busy != "" || t.in {
+	if t.s == nil || t.busy != "" || t.in || a.multi.busy != "" || a.multi.room != nil {
 		return
 	}
 	if tr != nil && shareable(tr) {
@@ -351,13 +353,14 @@ func (a *app) togetherInvite(user int64) {
 // togetherJoin comes into the room a shared link asks the listener to.
 func (a *app) togetherJoin(text string) {
 	t := &a.together
-	if t.s == nil || t.busy != "" || t.in {
+	if t.s == nil || t.busy != "" || t.in || a.multi.busy != "" || a.multi.room != nil {
 		return
 	}
 	t.busy = "join"
 	gen, s := t.gen, t.s
 	go func() {
-		room, err := s.Join(expandTogetherLink(text))
+		full := expandTogetherLink(text)
+		room, err := s.Join(full)
 		a.post(func() {
 			if gen != a.together.gen {
 				return
@@ -365,7 +368,8 @@ func (a *app) togetherJoin(text string) {
 			a.together.busy = ""
 			switch {
 			case errors.Is(err, netease.ErrTogetherMulti):
-				a.say("together", "这是多人房间的链接，Cloudy 只能加入两个人的一起听")
+				a.multi.link = full
+				a.multiJoin(false)
 			case err != nil && room.ID == "":
 				a.say("together", "加入失败：链接可能已经过期，请对方重新发一次")
 			default:
@@ -382,24 +386,12 @@ func (a *app) togetherJoin(text string) {
 // full one it leads to; text with a full link, or none, comes back as it
 // is.
 func expandTogetherLink(text string) string {
-	if _, _, err := netease.ParseTogetherLink(text); err == nil || errors.Is(err, netease.ErrTogetherMulti) {
-		return text
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if full, err := netease.ResolveTogetherURL(ctx, text); err == nil {
+		return full
 	}
-	start := strings.Index(text, "http")
-	if start < 0 {
-		return text
-	}
-	raw := text[start:]
-	if end := strings.IndexAny(raw, " \t\r\n\"'<>，。"); end >= 0 {
-		raw = raw[:end]
-	}
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Get(raw)
-	if err != nil {
-		return text
-	}
-	resp.Body.Close()
-	return resp.Request.URL.String()
+	return text
 }
 
 // togetherLeave leaves the room, which ends it, and says how long the two
@@ -815,7 +807,7 @@ func (a *app) togetherNoteLocal() {
 // togetherCrossfade is how long songs fade into each other: not at all in a
 // room, where the two would change songs at different times.
 func (a *app) togetherCrossfade() time.Duration {
-	if a.together.in {
+	if a.together.in || a.multi.room != nil {
 		return 0
 	}
 	return a.crossfade()
@@ -823,6 +815,11 @@ func (a *app) togetherCrossfade() time.Duration {
 
 // openTogether opens the panel of 一起听, to start from tr if not in a room.
 func (a *app) openTogether(tr *netease.Track) {
+	if a.multi.room != nil || a.multi.busy != "" {
+		a.openMulti()
+		return
+	}
+	a.multi.panel = false
 	t := &a.together
 	if a.profile == nil {
 		a.toast = "登录后才能一起听"
@@ -834,7 +831,7 @@ func (a *app) openTogether(tr *netease.Track) {
 	}
 	t.open, t.song, t.pasting, t.link = true, tr, false, ""
 	t.clip = ""
-	if !t.in {
+	if !t.in && !multiBuild {
 		if d, err := mygo.Clipboard.ReadFormat(transfer.Text); err == nil {
 			if _, _, err := netease.ParseTogetherLink(string(d)); err == nil {
 				t.clip = string(d)
@@ -899,4 +896,6 @@ func officialAccount(id int64) bool {
 // togetherSmart reports whether songs go into each other by how they end
 // and begin: not in a room, where skipping a song's silence would put the
 // two out of step.
-func (a *app) togetherSmart() bool { return !a.together.in && a.smartTransition() }
+func (a *app) togetherSmart() bool {
+	return !a.together.in && a.multi.room == nil && a.smartTransition()
+}

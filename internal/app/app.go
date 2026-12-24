@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"runtime"
 	"sync/atomic"
 	"time"
@@ -64,6 +65,7 @@ type app struct {
 
 	// together is the 一起听 room the listener is in, if any (together.go).
 	together togetherState
+	multi    multiState
 
 	win   *mygo.Window
 	notch *notch
@@ -483,6 +485,12 @@ func (a *app) showMain() {
 
 // Run runs the app until it quits.
 func Run() error {
+	if err := prepareMultiBuild(); err != nil {
+		if !hasArg(os.Args, "--hidden") && os.Getenv("CLOUDY_MCP_PROFILE") == "" {
+			multiStartupAlert(err.Error())
+		}
+		return err
+	}
 	if err := prepareIsolatedProfile(); err != nil {
 		return err
 	}
@@ -504,7 +512,7 @@ func Run() error {
 	// One Cloudy at a time: launched again, it shows the window of the one
 	// running, from the tray too, and goes. An update starts the new
 	// version after the old one let go of the lock.
-	if !mygo.App.RequestSingleInstanceLock() {
+	if !mygo.App.RequestSingleInstanceLock() || existingMultiWindow() {
 		return nil
 	}
 	mygo.App.OnSecondInstance(func(args []string, _ string) {
@@ -515,7 +523,7 @@ func Run() error {
 		}
 	})
 	a.listenForOpenedFiles()
-	if !isolatedProfile {
+	if !isolatedProfile && !multiBuild {
 		moveOldData()
 		copyFormerData()
 	}
@@ -524,9 +532,16 @@ func Run() error {
 	mygo.App.SetLanguages(appLanguage)
 	// An isolated profile too, where only its own copy would update and
 	// only when asked (UpdateChecks is off below).
-	a.useUpdater()
+	if !multiBuild {
+		a.useUpdater()
+	}
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
+		if multiBuild {
+			a.settings.GlobalKeys = false
+			a.settings.UpdateChecks = false
+			a.settings.CloseQuits = true
+		}
 		if isolatedProfile {
 			a.settings.GlobalKeys = false
 			a.settings.UpdateChecks = false
@@ -583,9 +598,11 @@ func Run() error {
 		}
 		a.startPresence()
 		a.pl.Changed = func() {
-			a.keepSession()
-			a.noteQueueSource()
-			a.followResume()
+			if a.multi.room == nil {
+				a.keepSession()
+				a.noteQueueSource()
+				a.followResume()
+			}
 			a.autoFollow()
 			a.syncCaptions()
 			a.syncThumbs()
@@ -682,11 +699,15 @@ func Run() error {
 		})
 		// A version that came out since the app last ran shows soon after
 		// it opens, and one a day after that, if the listener asks for it.
-		a.noteVersion(mygo.App.Version())
+		if !multiBuild {
+			a.noteVersion(mygo.App.Version())
+		}
 		// A window restored in full screen (by a run that ended in it) is
 		// known to be, so that F11 takes it out.
 		a.npFull = a.win.IsFullScreen()
-		go a.autoCheckUpdates()
+		if !multiBuild {
+			go a.autoCheckUpdates()
+		}
 		if shotHook != nil {
 			shotHook(a)
 		}
@@ -717,6 +738,7 @@ func Run() error {
 		}
 	}
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
+		a.stopMultiWork()
 		a.stopAutomation()
 		a.closeSongRecognition()
 		a.closePrivateMessages()
@@ -731,6 +753,7 @@ func Run() error {
 	// at every start (a viewer, 1.3.2).
 	mygo.App.OnQuit(func() {
 		if !a.quitting {
+			a.stopMultiWork()
 			a.closeSongRecognition()
 			a.closePrivateMessages()
 			a.quitting = true

@@ -607,6 +607,8 @@ func (a *app) npActions(c *ui.Context, tr *netease.Track, size float32) {
 		// In a room, the two: what opens it (the song menu's row
 		// does too).
 		a.togetherAvatars(c.Key("together"), size, white, ui.RGB(40, 36, 46))
+	} else if a.multi.room != nil {
+		a.multiButton(c.Key("multi-listen"), white, false)
 	}
 	a.npAddButton(c, tr, size, white.Alpha(0.7))
 }

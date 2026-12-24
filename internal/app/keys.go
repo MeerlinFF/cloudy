@@ -51,6 +51,9 @@ func (a *app) applyGlobalKeys() {
 	}
 	a.keys.held, a.keys.taken, a.keys.holder = nil, map[string]bool{}, ""
 	a.keys.bound = map[string]string{}
+	if multiBuild {
+		a.settings.GlobalKeys = false
+	}
 	if isolatedProfile || !a.settings.GlobalKeys {
 		return
 	}
@@ -108,7 +111,7 @@ func (a *app) shortcutSetting(id string) (key string, off bool) {
 // more, as the song menu's 再听一遍 does. Not in a room, where both hear the
 // same.
 func (a *app) toggleAgain() {
-	if a.pl.Current() == nil || a.together.in {
+	if a.pl.Current() == nil || a.together.in || a.multi.room != nil {
 		return
 	}
 	on := !a.pl.Again()

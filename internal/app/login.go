@@ -10,7 +10,7 @@ import (
 // system keeps it (on Windows, a Run entry, which Task Manager can turn
 // off), so it is asked once and remembered, rather than every frame.
 func (a *app) openAtLogin() bool {
-	if isolatedProfile {
+	if isolatedProfile || multiBuild {
 		return false
 	}
 	if a.loginKnown == nil {
@@ -22,7 +22,7 @@ func (a *app) openAtLogin() bool {
 
 // setOpenAtLogin has the app start as the listener logs in, or not.
 func (a *app) setOpenAtLogin(on bool) {
-	if isolatedProfile {
+	if isolatedProfile || multiBuild {
 		a.toast = "测试配置不注册开机启动"
 		a.redraw()
 		return

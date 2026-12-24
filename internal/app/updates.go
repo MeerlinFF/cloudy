@@ -87,6 +87,12 @@ func (a *app) checkForUpdates() {
 // the listener only when there is one, else for the listener, who sees the
 // pane from the start.
 func (a *app) startCheck(auto bool) {
+	if multiBuild {
+		if !auto {
+			a.say("updates", "多人测试版独立运行，不接收原版更新")
+		}
+		return
+	}
 	u := &a.update
 	// Installed, the update waits for the restart: checking again would
 	// find it once more, as this is still the version before, and installing

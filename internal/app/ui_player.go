@@ -65,6 +65,13 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 	// The press and its release come to the bar wherever the pointer is,
 	// and go on to the slider, which follows the pointer.
 	s.HandleInput(func(ev ui.InputEvent) bool {
+		if a.multi.room != nil {
+			if ev.Kind == ui.InputPointerDown {
+				a.say("multi", "进度由多人房间同步")
+			}
+			st.held, st.active = false, false
+			return true
+		}
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			st.held = ev.Button == 0
@@ -535,6 +542,26 @@ func (a *app) transportRow(c *ui.Context, color, dim, on ui.Color, size float32,
 	pl := a.pl
 	ui.Row(c).Gap(size * 0.5).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		// One button goes through the modes, lit but in order.
+		if a.multi.room != nil {
+			syncBtn := iconButton(c.Key("room-sync"), iconRefresh, size*.85, dim, "重新同步")
+			if syncBtn.Clicked() {
+				a.refreshMulti()
+			}
+			play := playButton(c.Key("play"), !a.multi.room.paused, size*1.25, color)
+			a.playSpot = play.LayoutBounds()
+			if a.playFlies != nil {
+				a.playFlies(play)
+			}
+			if play.Clicked() {
+				a.toggleMulti()
+			}
+			members := iconButton(c.Key("room-open"), iconTogether, size*.85, color, "查看房间成员")
+			if members.Clicked() {
+				a.growFrom("together", members, 999)
+				a.openMulti()
+			}
+			return
+		}
 		mode := pl.Mode()
 		tint := on
 		if mode == player.ModeOrder {
@@ -664,9 +691,23 @@ func (a *app) playerBar(c *ui.Context, foreground float32) {
 		tools = 4*toolButton + 3*toolGap // translation, the queue, the speaker, the details
 		songMin = 48 + 12 + 96 + 2*(countSlot(16, false)+4)
 	}
+	inlineMulti := !a.inTogether() && !a.multiAtTop(c)
+	wideMulti := available >= 1120 || tr == nil && !compact
+	clockGap := float32(10)
 	if a.inTogether() {
 		// The two of the room, before the tools (togetherAvatars).
 		tools += togetherAvatarsWidth(toolIcon+2) + toolGap
+	} else if inlineMulti {
+		tools += a.multiButtonWidth(wideMulti) + toolGap
+		if !compact && tr == nil {
+			tools -= 2 * (toolButton + toolGap) // no details or playlist action
+		}
+		if available < 965 {
+			gap = 12
+			if a.multi.room != nil {
+				clockGap = 5
+			}
+		}
 	}
 	// Sides of one width keep the controls centered when that leaves the
 	// middle a long progress; short of it, the sides keep only what they
@@ -778,11 +819,15 @@ func (a *app) playerBar(c *ui.Context, foreground float32) {
 				// Nothing to show the progress of: what to do, where the
 				// times and an empty bar said 0:00 of nothing.
 				ui.Row(c).Height(14).Margin(-4, 0, 0, 0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "从左侧挑一张歌单，或搜索一首歌开始播放").FontSize(10.5).TextColor(faint).SingleLine()
+					hint := "从左侧挑一张歌单，或搜索一首歌开始播放"
+					if a.multi.room != nil {
+						hint = a.multiStatus()
+					}
+					ui.Text(c, hint).FontSize(10.5).TextColor(faint).SingleLine()
 				})
 				return
 			}
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
+			ui.Row(c).Gap(clockGap).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
 				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(faint).Width(34).TextAlign(ui.End)
 				scrub := a.scrubber(c.Key("bar-scrub"), &a.barScrub, track, p.text.Alpha(0.75), 14, p.accent).Grow(1)
 				a.barSpot.scrub = scrub.LayoutBounds()
@@ -797,6 +842,8 @@ func (a *app) playerBar(c *ui.Context, foreground float32) {
 			if a.inTogether() {
 				// In a room, the two, first: what opens it.
 				a.togetherAvatars(c.Key("together"), toolIcon+2, p.text, p.bg)
+			} else if inlineMulti {
+				a.multiButton(c.Key("multi-listen"), p.accent, wideMulti)
 			}
 			desk := muted
 			if a.settings.DeskLyrics {

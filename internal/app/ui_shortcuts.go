@@ -87,6 +87,10 @@ func (a *app) shortcutsGroup(k *settingsKit) {
 	s := &a.settings
 	k.group("快捷键", func() {
 		k.row("全局快捷键", "在其他软件里也能用", func() {
+			if multiBuild {
+				ui.Text(k.c, "测试版不占用全局快捷键").FontSize(13).TextColor(k.ink.muted)
+				return
+			}
 			if n := len(a.keys.taken); s.GlobalKeys && n > 0 {
 				color := a.holderColor(k.ink)
 				ui.Row(k.c).Gap(5).AlignItems(ui.Center).Shrink(1).MinWidth(0).Margin(0, 6, 0, 0).Children(func() {
