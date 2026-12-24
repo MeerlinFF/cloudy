@@ -11,9 +11,10 @@ import (
 	"time"
 )
 
-// The mobile multi-listen service has its own lifecycle. None of these
-// operations publish a local playlist, track position, pause or next command.
-const multiPath = "/api/listen/together/multi/match/"
+// Room commands are explicit. Polling never publishes the listener's queue,
+// position or transport controls.
+const multiRoot = "/api/listen/together/multi/"
+const multiPath = multiRoot + "match/"
 
 var (
 	ErrMultiInactive = errors.New("当前没有多人房间，可以粘贴好友的邀请加入")
@@ -30,6 +31,8 @@ type MultiMember struct {
 type MultiPlayback struct {
 	Song             int64
 	Occurrence       string
+	RecommendedBy    int64
+	Waiting          int
 	Version          int64
 	At               time.Time
 	Played, Duration time.Duration
@@ -50,6 +53,7 @@ type MultiSnapshot struct {
 	MembersKnown bool
 	Online       int
 	Owner        int64
+	RoomType     int
 	Playback     *MultiPlayback
 	Beat         time.Duration
 }
@@ -66,10 +70,15 @@ type multiPeople struct {
 	People []multiPerson `json:"onlineUserInfos"`
 }
 type multiRoomInfo struct {
-	Creator TogetherID    `json:"creatorId"`
-	People  []multiPerson `json:"roomUsers"`
+	RoomType TogetherID    `json:"roomBizType"`
+	Creator  TogetherID    `json:"creatorId"`
+	People   []multiPerson `json:"roomUsers"`
 }
 type multiSongInfo struct {
+	Waiting TogetherID `json:"waitSongCount"`
+	Next    []struct {
+		Biz json.RawMessage `json:"songBizId"`
+	} `json:"nextSongs"`
 	Track    json.RawMessage `json:"playSong"`
 	Played   *int64          `json:"playedTime"`
 	Duration int64           `json:"songDuration"`
@@ -99,6 +108,7 @@ func (w multiWire) snapshot(at time.Time) (MultiSnapshot, error) {
 		w.Info = w.OtherInfo
 	}
 	if w.Info != nil {
+		s.RoomType = int(w.Info.RoomType)
 		s.Owner = int64(w.Info.Creator)
 		people = w.Info.People
 	}
@@ -145,18 +155,24 @@ func (w multiWire) snapshot(at time.Time) (MultiSnapshot, error) {
 		var song struct {
 			ID  TogetherID      `json:"songId"`
 			Biz json.RawMessage `json:"songBizId"`
+			By  TogetherID      `json:"songRcmdUid"`
 		}
 		if json.Unmarshal(m.Track, &song) != nil || song.ID <= 0 || m.Played == nil || *m.Played < 0 || *m.Played > 86400000 || m.Duration < 0 || m.Duration > 86400000 || m.Version < 0 {
 			return s, errMultiInvalid
 		}
 		p.Song = int64(song.ID)
-		p.Occurrence = strings.Trim(string(song.Biz), "\"")
-		if p.Occurrence == "null" {
-			p.Occurrence = ""
-		}
+		p.Occurrence = multiBizID(song.Biz)
+		p.RecommendedBy = int64(song.By)
 		p.Played = time.Duration(*m.Played) * time.Millisecond
 		p.Duration = time.Duration(m.Duration) * time.Millisecond
 	}
+	seenNext := make(map[string]bool)
+	for _, item := range m.Next {
+		if id := multiBizID(item.Biz); id != "" && id != p.Occurrence {
+			seenNext[id] = true
+		}
+	}
+	p.Waiting = max(int(m.Waiting), len(seenNext))
 	s.Playback = p
 	return s, nil
 }
@@ -169,11 +185,16 @@ type multiResponse struct {
 }
 
 type multiData struct {
-	Success   *bool           `json:"success"`
-	Failed    string          `json:"failedMessage"`
-	FailedMsg string          `json:"failedMsg"`
-	Status    string          `json:"status"`
-	Room      json.RawMessage `json:"multiLtRoomSnapshot"`
+	FailedCode json.RawMessage `json:"failedCode"`
+	Result     *bool           `json:"result"`
+	List       json.RawMessage `json:"songLists"`
+	Page       json.RawMessage `json:"page"`
+	After      json.RawMessage `json:"roomSongInfo"`
+	Success    *bool           `json:"success"`
+	Failed     string          `json:"failedMessage"`
+	FailedMsg  string          `json:"failedMsg"`
+	Status     string          `json:"status"`
+	Room       json.RawMessage `json:"multiLtRoomSnapshot"`
 	multiWire
 	emptyObject bool
 }
@@ -195,6 +216,7 @@ func (d *multiData) UnmarshalJSON(raw []byte) error {
 // Use the signed-in account snapshot of this session, like private messages.
 // Credentials cannot change underneath a delayed join or exit.
 type MultiClient struct {
+	uid   int64
 	send  func(context.Context, string, map[string]any, any) error
 	token func(context.Context) (string, error)
 }
@@ -203,6 +225,7 @@ func NewMultiClient(uid int64) *MultiClient {
 	session := NewPrivateMessageClient(uid)
 	cookies := append([]*http.Cookie{}, session.cookies...)
 	return &MultiClient{
+		uid: uid,
 		send: func(ctx context.Context, path string, data map[string]any, out any) error {
 			return eapiSend(ctx, eapiAs{cookies: cookies}, path, data, out)
 		},
@@ -211,11 +234,15 @@ func NewMultiClient(uid int64) *MultiClient {
 }
 
 func (c *MultiClient) request(ctx context.Context, action string, payload map[string]any) (multiResponse, time.Time, error) {
+	return c.roomRequest(ctx, multiPath+action, payload)
+}
+
+func (c *MultiClient) roomRequest(ctx context.Context, path string, payload map[string]any) (multiResponse, time.Time, error) {
 	var r multiResponse
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	start := time.Now()
-	err := c.send(ctx, multiPath+action, payload, &r)
+	err := c.send(ctx, path, payload, &r)
 	at := start.Add(time.Since(start) / 2)
 	if err != nil {
 		return r, at, err
@@ -228,7 +255,10 @@ func (c *MultiClient) request(ctx context.Context, action string, payload map[st
 				break
 			}
 		}
-		return r, at, &TogetherError{Path: multiPath + action, Code: r.Code, Message: msg}
+		if msg == "" || msg == "success" {
+			msg = r.operationFailure()
+		}
+		return r, at, &TogetherError{Path: path, Code: r.Code, Message: msg}
 	}
 	return r, at, nil
 }

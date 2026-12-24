@@ -62,6 +62,7 @@ func mockMulti(t *testing.T, steps ...multiStep) *MultiClient {
 		}
 	})
 	return &MultiClient{
+		uid:   7,
 		token: func(ctx context.Context) (string, error) { return "ephemeral", nil },
 		send: func(_ context.Context, path string, p map[string]any, out any) error {
 			if i >= len(steps) {
@@ -69,10 +70,30 @@ func mockMulti(t *testing.T, steps ...multiStep) *MultiClient {
 			}
 			st := steps[i]
 			i++
-			if path != multiPath+st.path {
+			want := multiPath + st.path
+			if st.path == "room/create" {
+				want = multiRoot + st.path
+			}
+			if path != want {
 				t.Fatalf("%s != %s", path, st.path)
 			}
 			switch st.path {
+			case "room/create":
+				if len(p) != 5 || p["songId"] != int64(42) || p["checkToken"] != "ephemeral" || p["groupIds"] != "[]" || p["inviteUids"] != "[]" || p["type"] != 1 {
+					t.Fatal("creation is not invitation-only")
+				}
+			case "song/operate":
+				if len(p) != 5 || p["checkToken"] != "ephemeral" || p["roomId"] != "ABC_123-x" || p["songId"] != int64(42) {
+					t.Fatal("wrong song request")
+				}
+				want := map[int]string{1: "0", 2: "123456789012345678901234", 4: "8099999999999999111", 7: "123456789012345678901234"}
+				if id := want[p["operate"].(int)]; id == "" || p["bizId"] != id {
+					t.Fatal("wrong occurrence")
+				}
+			case "wait/song/list":
+				if len(p) != 2 || p["roomId"] != "ABC_123-x" || (p["page"] != `{"size":20,"cursor":""}` && p["page"] != `{"size":20,"cursor":"next"}`) {
+					t.Fatal("wrong page")
+				}
 			case "ack":
 				if p["roomId"] != "ABC_123-x" || p["inviterUid"] != "888" || p["checkToken"] != "ephemeral" || p["agree"] != true {
 					t.Fatal("invalid join")

@@ -77,6 +77,12 @@ func Search(query string, limit int) ([]Track, error) {
 	return res.Songs, err
 }
 
+// SearchSongsContext lets a dialog cancel its catalog lookup when closed.
+func SearchSongsContext(ctx context.Context, query string, limit int) ([]Track, error) {
+	res, err := searchPageContext(ctx, query, SearchSongs, limit, 0)
+	return res.Songs, err
+}
+
 // AlbumProfile is an album as its page shows it.
 type AlbumProfile struct {
 	Album

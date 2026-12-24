@@ -12,6 +12,7 @@ import (
 )
 
 type multiState struct {
+	picker            *multiPicker
 	dispatch          func(func()) // injectable UI event queue for the integration tests
 	panel             bool
 	link, busy, issue string
@@ -21,6 +22,8 @@ type multiState struct {
 }
 
 type multiRoom struct {
+	actions                             multiActions
+	roomType                            int
 	ctx                                 context.Context
 	stop                                context.CancelFunc
 	service                             multiService
@@ -56,6 +59,15 @@ func (a *app) openMulti() {
 		return
 	}
 	m := &a.multi
+	if !a.together.open && m.busy == "" {
+		a.dismissMultiPicker()
+		if m.room != nil {
+			m.room.actions.confirm = nil
+			if m.room.actions.tab == 1 {
+				a.loadMultiQueue(false)
+			}
+		}
+	}
 	m.panel = true
 	a.together.open = true
 	a.redraw()
@@ -64,6 +76,10 @@ func (a *app) openMulti() {
 // Opening a link is voluntary. A status lookup can reattach an existing
 // phone room but must never ACK a new one. Only Paste reads the clipboard.
 func (a *app) multiJoin(restore bool) {
+	a.startMulti(restore, 0)
+}
+
+func (a *app) startMulti(restore bool, starting int64) {
 	m, t := &a.multi, &a.together
 	if a.profile == nil {
 		t.open = false
@@ -75,7 +91,7 @@ func (a *app) multiJoin(restore bool) {
 	}
 	m.panel = true
 	text := strings.TrimSpace(m.link)
-	if !restore && text == "" {
+	if !restore && starting == 0 && text == "" {
 		m.issue = "请粘贴好友发来的多人邀请"
 		return
 	}
@@ -83,6 +99,8 @@ func (a *app) multiJoin(restore bool) {
 	m.busy = "正在加入…"
 	if restore {
 		m.busy = "正在查找当前房间…"
+	} else if starting > 0 {
+		m.busy = "正在创建好友房…"
 	}
 	m.gen++
 	gen := m.gen
@@ -96,6 +114,8 @@ func (a *app) multiJoin(restore bool) {
 		var err error
 		if restore {
 			snap, err = client.Status(ctx)
+		} else if starting > 0 {
+			snap, err = client.Create(ctx, starting)
 		} else {
 			var full string
 			full, err = netease.ResolveTogetherURL(ctx, text)
@@ -121,6 +141,9 @@ func (a *app) multiJoin(restore bool) {
 				return
 			}
 			a.enterMulti(client, snap)
+			if starting > 0 && m.room != nil {
+				a.say("multi", "好友房已创建，可以复制邀请了")
+			}
 		})
 	}()
 	a.redraw()
@@ -138,12 +161,13 @@ func (a *app) enterMulti(client multiService, snap netease.MultiSnapshot) {
 	r.mode = a.pl.Mode()
 	r.resume = resumeSource{ID: a.resume.from, Songs: a.resume.songs}
 	m := &a.multi
+	a.dismissMultiPicker()
 	m.room, m.panel, m.link, m.issue = r, true, "", ""
 	t := &a.together
 	t.clip, t.link, t.pasting = "", "", false
 	a.pl.Room = &player.RoomControl{
 		Toggle:  a.toggleMulti,
-		Blocked: func() { a.say("multi", "跟听中，退出多人房间后可切歌和调整进度") },
+		Blocked: func() { a.say("multi", "请在多人面板中推歌或请求切歌") },
 		Position: func(id int64) time.Duration {
 			if p := r.music; p != nil && p.Song == id {
 				return p.Position(time.Now())
@@ -202,13 +226,18 @@ func (a *app) applyMulti(r *multiRoom, v multiPoll) {
 	if s.Owner != 0 {
 		r.owner = s.Owner
 	}
+	if s.RoomType != 0 {
+		r.roomType = s.RoomType
+	}
 	p := s.Playback
 	if !newerMulti(r.music, p) {
 		return
 	}
 	r.reconnecting, r.lost = false, false
 	changed := !sameMultiTrack(r.music, p)
+	refreshQueue := changed || r.music.Waiting != p.Waiting
 	r.music = p
+	a.syncMultiActions(r, refreshQueue)
 	if changed {
 		if r.load != nil {
 			r.load()
@@ -301,6 +330,7 @@ func (a *app) refreshMulti() {
 	}
 	r.lastWake = time.Now()
 	a.multi.issue = ""
+	r.actions.issue, r.actions.notice = "", ""
 	if a.pl.Err() != "" {
 		a.pl.RoomClear()
 	}
@@ -317,7 +347,7 @@ func (a *app) refreshMulti() {
 func (a *app) leaveMulti() {
 	m := &a.multi
 	r := m.room
-	if r == nil || m.busy != "" {
+	if r == nil || m.busy != "" || r.actions.busy != "" {
 		return
 	}
 	m.busy, m.issue = "正在退出…", ""
@@ -354,6 +384,7 @@ func (a *app) refreshAfterFailedExit(r *multiRoom) {
 
 func (a *app) stopMultiWork() {
 	m := &a.multi
+	a.dismissMultiPicker()
 	if m.request != nil {
 		m.request()
 	}
@@ -364,6 +395,7 @@ func (a *app) stopMultiWork() {
 
 func (a *app) finishMulti(note string) {
 	m := &a.multi
+	a.dismissMultiPicker()
 	if m.request != nil {
 		m.request()
 	}

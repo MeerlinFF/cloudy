@@ -13,6 +13,16 @@ import (
 
 type MultiInvite struct{ RoomID, Inviter string }
 
+// URL is a mobile share link. Only the two validated identifiers leave the
+// room, never account cookies, request tokens or a list of recipients.
+func (i MultiInvite) URL() string {
+	if len(i.RoomID) > 128 || !togetherRoomID.MatchString(i.RoomID) || !multiUID.MatchString(i.Inviter) {
+		return ""
+	}
+	return "https://st.music.163.com/listen-together/multishare/index.html?roomId=" + url.QueryEscape(i.RoomID) +
+		"&inviterUid=" + url.QueryEscape(i.Inviter) + "&isFLT=false"
+}
+
 var inviteURL = regexp.MustCompile(`(?i)(?:https?|orpheus)://[^\s<>"'，。“”）【】\]\)]+`)
 var multiUID = regexp.MustCompile(`^[1-9][0-9]{0,23}$`)
 var errMultiInvite = errors.New("请粘贴网易云音乐「多人一起听」分享链接")

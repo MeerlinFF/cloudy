@@ -19,7 +19,7 @@ import (
 // previous app migrations, global key bindings, or Windows media session.
 var multiBuild bool
 
-const multiPortableDir = "Cloudy-Multi-Data"
+const multiPortableDir = "Cloudy-P3-Data"
 
 var multiStartupAlert = func(string) {}
 
@@ -31,7 +31,7 @@ var multiFolders = map[mygo.PathName]string{
 func prepareMultiBuild() error {
 	multiBuild = true
 	player.UseSeparateInstance()
-	mygo.App.SetName("Cloudy Multi")
+	mygo.App.SetName("Cloudy Multi P3")
 	if os.Getenv("CLOUDY_MCP_PROFILE") != "" {
 		return nil // prepareIsolatedProfile supplies all of these for QA.
 	}
@@ -91,7 +91,7 @@ func existingMultiWindow() bool {
 	if err != nil {
 		return false
 	}
-	path := filepath.Join(dir, "cloudy-multi-p2.sock")
+	path := filepath.Join(dir, "cloudy-multi-p3.sock")
 	if _, err = os.Stat(path); err != nil {
 		return false
 	}
@@ -119,7 +119,7 @@ func showExistingMulti(conn net.Conn, exe string, show bool) bool {
 	if send.Encode(automationRequest{Action: "hello"}) != nil || receive.Decode(&hello) != nil {
 		return false
 	}
-	if hello.App.Isolated || hello.App.Name != "Cloudy Multi" || !strings.EqualFold(filepath.Clean(hello.App.Exe), filepath.Clean(exe)) {
+	if hello.App.Isolated || hello.App.Name != "Cloudy Multi P3" || !strings.EqualFold(filepath.Clean(hello.App.Exe), filepath.Clean(exe)) {
 		return false
 	}
 	if show {
@@ -132,13 +132,13 @@ func showExistingMulti(conn net.Conn, exe string, show bool) bool {
 }
 
 // Prefer a portable profile relative to the executable, never the working
-// directory. Preserve an existing 2.0 user profile, and tolerate an app
+// directory. Preserve an existing P3 user profile, and tolerate an app
 // folder that is read-only. Neither candidate belongs to regular Cloudy.
 func multiProfileRoot(exeDir, local string) (string, error) {
 	portable := filepath.Join(exeDir, multiPortableDir)
 	roots := []string{portable}
 	if filepath.IsAbs(local) {
-		previous := filepath.Join(local, "Cloudy-MultiListen-P2")
+		previous := filepath.Join(local, "Cloudy-MultiListen-P3")
 		roots = append(roots, previous)
 		_, old := os.Stat(filepath.Join(previous, "data"))
 		_, current := os.Stat(filepath.Join(portable, "data"))

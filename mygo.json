@@ -1,8 +1,8 @@
 {
-  "name": "Cloudy Multi",
-  "identifier": "local.cloudy.multilisten.stage2",
-  "slug": "cloudy-multi",
-  "version": "1.5.2-multi.2.3",
+  "name": "Cloudy Multi P3",
+  "identifier": "local.cloudy.multilisten.stage3",
+  "slug": "cloudy-multi-p3",
+  "version": "1.5.2-multi.3.0",
   "out": "build",
   "macos": {
     "icon": "icon/AppIcon.icon",

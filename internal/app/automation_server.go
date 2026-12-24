@@ -81,7 +81,7 @@ func automationSocket() (string, error) {
 	if p := os.Getenv("CLOUDY_AUTOMATION_SOCKET"); p != "" {
 		return p, nil
 	}
-	return filepath.Join(os.TempDir(), "cloudy-multi-p2.sock"), nil
+	return filepath.Join(os.TempDir(), "cloudy-multi-p3.sock"), nil
 }
 
 // automationServer is the socket tools operate the app through.

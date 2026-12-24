@@ -12,7 +12,7 @@ var publishMedia = true
 
 func UseSeparateInstance() {
 	publishMedia = false
-	streamSpools = "cloudy-multi-p2-stream-*.part"
+	streamSpools = "cloudy-multi-p3-stream-*.part"
 }
 
 // RoomControl belongs to a multi-listen session, never to two-person mode.

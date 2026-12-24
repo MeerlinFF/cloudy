@@ -62,15 +62,23 @@ func (a *app) multiButton(c *ui.Context, accent ui.Color, wide bool) {
 
 func (a *app) multiPanel(c *ui.Context, ink paneInk) {
 	m := &a.multi
+	if p := m.picker; p != nil {
+		a.multiPickerPanel(c.Key("picker"), ink, p)
+		return
+	}
 	if r := m.room; r != nil {
+		if d := r.actions.confirm; d != nil {
+			a.multiConfirmPanel(c.Key("confirm"), ink, r, d)
+			return
+		}
 		a.multiRoomPanel(c.Key("room"), ink, r)
 		return
 	}
 	closePanel := func() { a.together.open = false }
 	signed := a.profile != nil
-	sub := "粘贴好友的网易云多人邀请，和手机端一起听。"
+	sub := "开一个好友房，或粘贴好友的网易云多人邀请。"
 	if !signed {
-		sub = "用网易云音乐 App 扫码后，即可加入好友的房间。"
+		sub = "用网易云音乐 App 扫码后，即可建房或加入好友的房间。"
 	}
 	dialogHeader(c, ink, "多人一起听", sub, closePanel)
 	if !signed {
@@ -78,7 +86,7 @@ func (a *app) multiPanel(c *ui.Context, ink paneInk) {
 			ui.Row(c).Radius(14).Gap(12).Padding(14).AlignItems(ui.Center).Background(a.pal.accent.Alpha(.1)).Children(func() {
 				ui.Icon(c, iconHeadset).Size(24, 24).TextColor(a.pal.accent).Shrink(0)
 				ui.Column(c).Grow(1).Shrink(1).Gap(4).Children(func() {
-					ui.Text(c, "Cloudy Multi · 独立测试版").FontSize(13).FontWeight(700)
+					ui.Text(c, "Cloudy Multi P3 · 独立测试版").FontSize(13).FontWeight(700)
 					ui.Text(c, "登录信息单独保存。登录后再点耳机图标。").FontSize(12).LineHeight(1.4).TextColor(ink.muted)
 				})
 			})
@@ -97,6 +105,17 @@ func (a *app) multiPanel(c *ui.Context, ink paneInk) {
 	disabled := m.busy != "" || a.together.busy != ""
 	canJoin, submit := false, false
 	ui.Column(c.Key("join")).Padding(0, 28, 0, 28).Gap(10).Children(func() {
+		ui.Row(c.Key("host")).Padding(12).Radius(14).Gap(10).AlignItems(ui.Center).Background(a.pal.accent.Alpha(.09)).Children(func() {
+			ui.Icon(c, iconHeadset).Size(21, 21).Shrink(0).TextColor(a.pal.accent)
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
+				ui.Text(c, "创建好友房").FontSize(14).FontWeight(700)
+				ui.Text(c, "仅通过邀请加入，关闭陌生人匹配").SingleLine().FontSize(12).TextColor(ink.muted)
+			})
+			if settingAction(c.Key("pick"), ink, a.pal.accent, "选歌建房", nil, disabled, false).Clicked() && !disabled {
+				a.chooseMultiSong(nil)
+			}
+		})
+		menuLine(c.Key("host-line"), ink)
 		ui.Row(c.Key("link-box")).AlignItems(ui.Center).Gap(8).Height(42).Radius(14).PaddingX(12).Background(ink.hover).Children(func() {
 			ui.Icon(c, iconLink).Size(16, 16).TextColor(ink.muted).Shrink(0)
 			in := ui.TextInputBase(c.Key("link"), &m.link).AutoFocus().Grow(1).MinWidth(0).FontSize(13).Placeholder("粘贴多人邀请链接或分享文字").Label("多人邀请链接")
@@ -155,14 +174,30 @@ func (a *app) multiPanel(c *ui.Context, ink paneInk) {
 
 func (a *app) multiRoomPanel(c *ui.Context, ink paneInk, r *multiRoom) {
 	m := &a.multi
-	disabled := m.busy != ""
-	dialogHeader(c, ink, "多人一起听", r.online()+" · "+a.multiStatus(), func() { a.together.open = false })
+	x := &r.actions
+	disabled := m.busy != "" || x.busy != ""
+	head := "多人一起听"
+	switch r.roomType {
+	case 1:
+		head += " · 好友房"
+	case 2, 3:
+		head += " · 公开房"
+	}
+	dialogHeader(c, ink, head, r.online()+" · "+a.multiStatus(), func() { a.together.open = false })
 	ui.Column(c.Key("body")).Padding(0, 24, 0, 24).Gap(10).Children(func() {
 		ui.Row(c.Key("now")).Radius(14).Padding(12).Gap(10).Background(a.pal.accent.Alpha(.1)).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconHeadset).Size(22, 22).TextColor(a.pal.accent).Shrink(0)
 			name, artist := "等待房间播放", "跟随房间切歌"
 			if tr := a.pl.Current(); tr != nil {
 				name, artist = tr.Name, tr.ArtistNames()
+				if r.music != nil && r.music.RecommendedBy > 0 {
+					for _, member := range r.members {
+						if member.ID == r.music.RecommendedBy {
+							artist += "  ·  " + member.Nickname + " 推荐"
+							break
+						}
+					}
+				}
 			} else if r.music != nil && r.music.Song > 0 {
 				name = "正在读取歌曲…"
 			}
@@ -178,50 +213,99 @@ func (a *app) multiRoomPanel(c *ui.Context, ink paneInk, r *multiRoom) {
 				a.toggleMulti()
 			}
 		})
-		ui.Row(c.Key("members-head")).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "在线成员").FontWeight(600).FontSize(13).Grow(1)
-			if settingAction(c.Key("sync"), ink, a.pal.accent, "重新同步", iconRefresh, disabled, false).Clicked() && !disabled {
-				a.refreshMulti()
+		ui.Row(c.Key("actions")).AlignItems(ui.Center).Gap(8).Children(func() {
+			if ui.Button(c.Key("invite"), "复制邀请").Disabled(m.busy != "").Clicked() && m.busy == "" {
+				a.copyMultiInvitation()
+			}
+			if primaryButton(c.Key("pick"), "推歌", iconPlus, a.pal, disabled).Clicked() && !disabled {
+				a.chooseMultiSong(nil)
+			}
+			ui.Box(c).Grow(1)
+			off := disabled || r.reconnecting || r.music == nil || r.music.Song <= 0
+			if settingAction(c.Key("next"), ink, a.pal.accent, "请求切歌", nil, off, false).Clicked() && !off {
+				a.askMultiNext()
 			}
 		})
-		ui.Scroll(c.Key("members")).MaxHeight(5*36 + 4*2).Gap(2).Children(func() {
-			for _, member := range r.members {
-				ui.Row(c.Key(member.ID)).Height(36).AlignItems(ui.Center).Gap(10).PaddingX(4).Children(func() {
-					if member.Avatar != "" {
-						a.avatar(c, member.Avatar, 28, ink.hover)
-					} else {
-						ui.Box(c).Size(28, 28).Radius(999).Center().Shrink(0).Background(a.pal.accent.Alpha(.11)).Children(func() {
-							for _, ch := range strings.TrimSpace(member.Nickname) {
-								ui.Text(c, string(ch)).FontWeight(600).FontSize(12.5).TextColor(a.pal.accent)
-								break
-							}
-						})
-					}
-					ui.Text(c, member.Nickname).Grow(1).Shrink(1).MinWidth(0).SingleLine().FontSize(13)
-					if member.ID == r.owner {
-						ui.Text(c, "房主").FontSize(11.5).TextColor(a.pal.accent)
-					}
-					if a.profile != nil && member.ID == a.profile.UserID {
-						ui.Text(c, "我").FontSize(11.5).TextColor(ink.muted)
-					}
-				})
-			}
-			if len(r.members) == 0 || r.count > len(r.members) {
-				msg := "等待房间返回成员资料"
-				if n := r.count - len(r.members); n > 0 {
-					msg = fmt.Sprintf("另有 %d 位听友，等待资料更新", n)
+		ui.Row(c.Key("tabs")).AlignItems(ui.Center).Gap(6).Children(func() {
+			if a.segmentedControl(c.Key("view"), &x.tab, []string{"在线成员", "待播列表"}, true, nil) {
+				x.issue, x.notice = "", ""
+				if x.tab == 1 {
+					a.loadMultiQueue(false)
 				}
-				ui.Text(c, msg).FontSize(12).TextColor(ink.muted).Padding(6)
+			}
+			ui.Box(c).Grow(1)
+			if x.tab == 0 {
+				if settingAction(c.Key("sync"), ink, a.pal.accent, "重新同步", nil, m.busy != "", false).Clicked() && m.busy == "" {
+					a.refreshMulti()
+				}
+			} else {
+				q := &x.queue
+				count := len(q.songs)
+				if r.music != nil && (q.next != "" || q.at.IsZero()) {
+					count = max(count, r.music.Waiting)
+				}
+				if count > 0 {
+					ui.Text(c, fmt.Sprintf("%d 首", count)).FontSize(12).TextColor(ink.muted).SingleLine()
+				}
+				if settingAction(c.Key("reload"), ink, a.pal.accent, "刷新", nil, disabled || q.cancel != nil, false).Clicked() && !disabled && q.cancel == nil {
+					x.issue, x.notice = "", ""
+					a.loadMultiQueue(false)
+				}
 			}
 		})
-		menuLine(c.Key("sep"), ink)
-		if m.issue != "" {
-			ui.Text(c, m.issue).FontSize(12).TextColor(dangerColor).LineHeight(1.4)
-		} else if m.busy != "" {
-			ui.Text(c, m.busy).FontSize(12).TextColor(ink.muted)
+		if x.tab == 1 {
+			a.multiQueueView(c.Key("queue"), ink, r, disabled)
 		} else {
-			ui.Text(c, "收起后继续跟听。退出房间会恢复之前的播放列表。").FontSize(12).TextColor(ink.muted).LineHeight(1.4)
+			ui.Scroll(c.Key("members")).MaxHeight(4*36 + 3*2).Gap(2).Children(func() {
+				for _, member := range r.members {
+					ui.Row(c.Key(member.ID)).Height(36).AlignItems(ui.Center).Gap(10).PaddingX(4).Children(func() {
+						if member.Avatar != "" {
+							a.avatar(c, member.Avatar, 28, ink.hover)
+						} else {
+							ui.Box(c).Size(28, 28).Radius(999).Center().Shrink(0).Background(a.pal.accent.Alpha(.11)).Children(func() {
+								for _, ch := range strings.TrimSpace(member.Nickname) {
+									ui.Text(c, string(ch)).FontWeight(600).FontSize(12.5).TextColor(a.pal.accent)
+									break
+								}
+							})
+						}
+						ui.Text(c, member.Nickname).Grow(1).Shrink(1).MinWidth(0).SingleLine().FontSize(13)
+						if member.ID == r.owner {
+							ui.Text(c, "房主").FontSize(11.5).TextColor(a.pal.accent)
+						}
+						if a.profile != nil && member.ID == a.profile.UserID {
+							ui.Text(c, "我").FontSize(11.5).TextColor(ink.muted)
+						}
+					})
+				}
+				if len(r.members) == 0 || r.count > len(r.members) {
+					msg := "等待房间返回成员资料"
+					if n := r.count - len(r.members); n > 0 {
+						msg = fmt.Sprintf("另有 %d 位听友，等待资料更新", n)
+					}
+					ui.Text(c, msg).FontSize(12).TextColor(ink.muted).Padding(6)
+				}
+			})
 		}
+		menuLine(c.Key("sep"), ink)
+		msg, color := "收起后继续跟听。退出房间会恢复之前的播放列表。", ink.muted
+		switch {
+		case m.issue != "":
+			msg, color = m.issue, dangerColor
+		case m.busy != "":
+			msg = m.busy
+		case x.busy != "":
+			msg = x.busy
+		case x.issue != "":
+			msg, color = x.issue, dangerColor
+		case x.tab == 1 && x.queue.issue != "":
+			msg, color = x.queue.issue, dangerColor
+		case x.notice != "":
+			msg, color = x.notice, a.pal.accent
+		case x.tab == 1:
+			msg = "按房间返回的顺序播放。你可以撤回自己的推荐。"
+		}
+		ui.Text(c, msg).FontSize(12).TextColor(color).LineHeight(1.4)
 	})
 	dialogFooter(c, func() {
 		if m.issue != "" && !disabled {

@@ -137,6 +137,13 @@ func (a *app) nextActions(song netease.Track) []menuAction {
 // listen to song with a friend, or, in a room, to see it.
 func (a *app) togetherAction(song netease.Track) menuAction {
 	if r := a.multi.room; r != nil {
+		if validMultiSong(song) {
+			return menuAction{label: "推到多人房间…", icon: iconHeadset, note: r.online(), do: func() {
+				if a.multi.room == r {
+					a.chooseMultiSong(&song)
+				}
+			}}
+		}
 		return menuAction{label: "多人一起听", icon: iconHeadset, note: r.online(), do: a.openMulti}
 	}
 	act := menuAction{label: "一起听…", icon: iconTogether, do: func() { a.openTogether(&song) }}
@@ -145,6 +152,18 @@ func (a *app) togetherAction(song netease.Track) menuAction {
 		if t.room.Connected {
 			act.note = a.togetherPartnerName()
 		}
+	} else if a.profile != nil && validMultiSong(song) {
+		act.do = nil
+		act.note = "双人 / 多人"
+		act.sub = [][]menuAction{{
+			{label: "用这首歌开多人房…", icon: iconHeadset, do: func() {
+				if a.multi.room == nil {
+					a.chooseMultiSong(&song)
+				}
+			}},
+			{label: "加入多人房间…", icon: iconLink, do: a.openMulti},
+			{label: "双人一起听…", icon: iconTogether, do: func() { a.openTogether(&song) }},
+		}}
 	}
 	return act
 }

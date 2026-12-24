@@ -19,7 +19,7 @@ func (a *app) togetherDialog(c *ui.Context) {
 		a.dialogPane(panel, 26, false)
 		ink := a.inkOn(false)
 		if a.multi.panel || a.multi.room != nil {
-			panel.Width(396).TextColor(ink.text)
+			panel.Width(438).TextColor(ink.text)
 			a.multiPanel(c.Key("multi"), ink)
 			return
 		}
@@ -52,7 +52,7 @@ func (a *app) togetherStartView(c *ui.Context, ink paneInk) {
 	}
 	dialogHeader(c, ink, "一起听", sub, func() { t.open = false })
 	ui.Column(c.Key("start")).Padding(0, 14, 16, 14).Gap(2).Children(func() {
-		if row := a.menuRow(c, menuAction{label: "多人一起听…", icon: iconHeadset, note: "加入或恢复"}, false, true, ink); row.Clicked() && t.busy == "" {
+		if row := a.menuRow(c, menuAction{label: "多人一起听…", icon: iconHeadset, note: "建房或加入"}, false, true, ink); row.Clicked() && t.busy == "" {
 			a.openMulti()
 		}
 		menuLine(c.Key("multi-line"), ink)

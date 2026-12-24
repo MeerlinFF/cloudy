@@ -12,6 +12,9 @@ import (
 
 type multiService interface {
 	Status(context.Context) (netease.MultiSnapshot, error)
+	Create(context.Context, int64) (netease.MultiSnapshot, error)
+	Queue(context.Context, string, string) (netease.MultiQueuePage, error)
+	Operate(context.Context, string, netease.MultiCommand) (*netease.MultiPlayback, error)
 	Join(context.Context, netease.MultiInvite) (netease.MultiSnapshot, error)
 	Beat(context.Context, string) (netease.MultiSnapshot, error)
 	Track(context.Context, int64) (netease.Track, error)
@@ -47,10 +50,16 @@ func multiReason(err error) string {
 		}
 		msg := strings.TrimSpace(e.Message)
 		if msg == "" || msg == "success" {
-			msg = "服务没有确认操作，请检查邀请是否有效"
+			msg = "服务没有确认操作，请重新同步"
+		}
+		if strings.Contains(msg, "://") || strings.ContainsAny(msg, "{}") {
+			msg = "服务暂时无法确认操作，请稍后重试"
 		}
 		if r := []rune(msg); len(r) > 56 {
 			msg = string(r[:56]) + "…"
+		}
+		if e.Code == 200 {
+			return msg
 		}
 		return fmt.Sprintf("%s（%d）", msg, e.Code)
 	case errors.Is(err, context.DeadlineExceeded):

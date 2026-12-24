@@ -43,7 +43,7 @@ var sessionSecrets interface {
 // userDataDir is where the session file goes; tests swap it.
 var userDataDir = func() (string, error) { return mygo.App.Path(mygo.PathUserData) }
 
-const sessionSecret = "netease-session-cloudy-multi-p2"
+const sessionSecret = "netease-session-cloudy-multi-p3"
 
 func sessionFile() (string, error) {
 	dir, err := userDataDir()

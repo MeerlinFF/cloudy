@@ -7,7 +7,7 @@ import "golang.org/x/sys/windows"
 func init() {
 	multiStartupAlert = func(detail string) {
 		text, _ := windows.UTF16PtrFromString(detail)
-		title, _ := windows.UTF16PtrFromString("Cloudy Multi 启动失败")
+		title, _ := windows.UTF16PtrFromString("Cloudy Multi P3 启动失败")
 		_, _ = windows.MessageBox(0, text, title, windows.MB_ICONERROR|windows.MB_OK|windows.MB_SETFOREGROUND)
 	}
 }

@@ -26,10 +26,32 @@ func sampleMulti() netease.MultiSnapshot {
 }
 
 type simulatedMulti struct {
+	create  func(context.Context, int64) (netease.MultiSnapshot, error)
+	operate func(context.Context, string, netease.MultiCommand) (*netease.MultiPlayback, error)
+	queue   func(context.Context, string, string) (netease.MultiQueuePage, error)
 	join    chan struct{}
 	leave   chan error
 	track   chan int64
 	release chan netease.Track
+}
+
+func (c *simulatedMulti) Create(ctx context.Context, id int64) (netease.MultiSnapshot, error) {
+	if c.create == nil {
+		return netease.MultiSnapshot{}, errors.New("unexpected creation")
+	}
+	return c.create(ctx, id)
+}
+func (c *simulatedMulti) Queue(ctx context.Context, room, cursor string) (netease.MultiQueuePage, error) {
+	if c.queue == nil {
+		return netease.MultiQueuePage{}, errors.New("unexpected queue")
+	}
+	return c.queue(ctx, room, cursor)
+}
+func (c *simulatedMulti) Operate(ctx context.Context, room string, cmd netease.MultiCommand) (*netease.MultiPlayback, error) {
+	if c.operate == nil {
+		return nil, errors.New("unexpected write")
+	}
+	return c.operate(ctx, room, cmd)
 }
 
 func (c *simulatedMulti) Status(ctx context.Context) (netease.MultiSnapshot, error) {
@@ -287,7 +309,7 @@ func TestMultiBuildIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(filepath.Dir(exe), multiPortableDir)
-	if !multiBuild || mygo.App.Name() != "Cloudy Multi" {
+	if !multiBuild || mygo.App.Name() != "Cloudy Multi P3" {
 		t.Fatal("wrong package name")
 	}
 	for key, sub := range map[mygo.PathName]string{
@@ -327,8 +349,8 @@ func TestMultiStartupPaths(t *testing.T) {
 	}
 	assertRoot(p, blocked, filepath.Join(p, multiPortableDir))
 	assertRoot(p, "", filepath.Join(p, multiPortableDir))
-	assertRoot(blocked, local, filepath.Join(local, "Cloudy-MultiListen-P2"))
-	assertRoot(t.TempDir(), local, filepath.Join(local, "Cloudy-MultiListen-P2"))
+	assertRoot(blocked, local, filepath.Join(local, "Cloudy-MultiListen-P3"))
+	assertRoot(t.TempDir(), local, filepath.Join(local, "Cloudy-MultiListen-P3"))
 	assertRoot(p, local, filepath.Join(p, multiPortableDir))
 	if got, e := multiProfileRoot(blocked, blocked); e == nil || got != "" {
 		t.Fatal("accepted unwritable profile")
@@ -342,11 +364,11 @@ func TestMultiReopen(t *testing.T) {
 		name, path            string
 		isolated, show, found bool
 	}{
-		{"Cloudy Multi", "test.exe", false, true, true},
-		{"Cloudy Multi", "test.exe", false, false, true},
+		{"Cloudy Multi P3", "test.exe", false, true, true},
+		{"Cloudy Multi P3", "test.exe", false, false, true},
 		{"Cloudy", "test.exe", false, true, false},
-		{"Cloudy Multi", "other.exe", false, true, false},
-		{"Cloudy Multi", "test.exe", true, true, false},
+		{"Cloudy Multi P3", "other.exe", false, true, false},
+		{"Cloudy Multi P3", "test.exe", true, true, false},
 	} {
 		client, server := net.Pipe()
 		result := make(chan bool, 1)
