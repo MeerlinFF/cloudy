@@ -126,7 +126,7 @@ func (a *app) supportPage(k *settingsKit) {
 	// What helps besides money.
 	supportSection(c, ink, "不付钱也能帮忙", "")
 	ui.Grid(c).Columns(3).GapX(10).Children(func() {
-		a.supportTile(c, ink, "support-star", "给仓库点个 Star", supportIconStar, ui.Hex("#e3a53a"), func() { openLink(appSource) })
+		a.supportTile(c, ink, "support-star", "给仓库点个 Star", supportIconStar, ui.Hex("#e3a53a"), func() { openLink(appUpstream) })
 		a.supportTile(c, ink, "support-bilibili", "在 B 站一键三连", supportIconTV, ui.Hex("#f0679a"), func() { openLink(supportBilibili()) })
 		a.supportTile(c, ink, "support-feedback", "告诉我哪里不好用", iconComment, a.pal.accent, func() {
 			st.page = false

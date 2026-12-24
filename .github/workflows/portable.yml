@@ -29,32 +29,7 @@ jobs:
       - run: go mod verify
       - run: go test -trimpath -tags=mygo_noinspector ./internal/netease ./internal/app -run '^TestMulti' -count=1 -timeout 6m
       - run: go tool mygo build -platform windows/amd64 -o build/portable
-      - shell: python
-        run: |
-          import os
-          from pathlib import Path
-          from zipfile import ZIP_DEFLATED, ZipFile
-
-          root = Path("build/portable/windows-amd64")
-          files = [
-              root / "Cloudy Multi P3.exe",
-              root / "icon.png",
-              root / "fonts/LXGWWenKai-Medium.ttf",
-              root / "fonts/LXGWWenKai-Regular.ttf",
-              root / "fonts/OFL.txt",
-              Path("LICENSE"),
-          ]
-          archive = root.parent / os.environ["ZIP"]
-          with ZipFile(archive, "w", ZIP_DEFLATED) as out:
-              for src in files:
-                  if not src.is_file() or not src.stat().st_size:
-                      raise FileNotFoundError(src)
-                  name = src.relative_to(root) if src.is_relative_to(root) else src
-                  out.write(src, Path("Cloudy-Multi-P3") / name)
-          with ZipFile(archive) as check:
-              bad = check.testzip()
-              if bad:
-                  raise ValueError(bad)
+      - run: python scripts/portable.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.ZIP }}
